@@ -22,9 +22,14 @@ End TriggerBlock
 """
 
 
-def run(tmp_path, log, signals):
+def run(tmp_path, log, signals, *options):
+    return run_options(tmp_path, log, "--signals", signals, *options)
+
+
+def run_options(tmp_path, log, *options):
     out = tmp_path / "out.csv"
-    code = canlog(["extract", str(log), "--signals", signals, "-o", str(out)])
+    out.unlink(missing_ok=True)
+    code = canlog(["extract", str(log), "-o", str(out), *options])
     if not out.exists():
         return code, None
     with out.open(encoding="utf-8", newline="") as f:
@@ -157,3 +162,82 @@ def test_impossible_scenario_is_rejected(tmp_path, capsys):
     assert simlog(["stall", "-o", str(log), "--inject-at", "9"]) != 0
     assert not log.exists()
     assert "주입" in capsys.readouterr().err
+
+
+def test_time_range_keeps_only_that_interval_including_both_ends(tmp_path, hand_log):
+    _, rows = run(tmp_path, hand_log, "MotorSpeed,Temperature", "--start", "0.012", "--end", "0.02")
+    assert [float(r["time"]) for r in rows] == [0.012, 0.02]
+
+
+def test_start_and_end_work_alone(tmp_path, hand_log):
+    _, after = run(tmp_path, hand_log, "MotorSpeed,Temperature", "--start", "0.012")
+    _, before = run(tmp_path, hand_log, "MotorSpeed,Temperature", "--end", "0.012")
+    assert [float(r["time"]) for r in after] == [0.012, 0.02]
+    assert [float(r["time"]) for r in before] == [0.01, 0.012]
+
+
+@pytest.mark.parametrize("options, mentioned", [
+    (["--start", "5"], "5"),
+    (["--end", "5"], "5"),
+    (["--start=-1"], "-1"),
+    (["--start", "0.02", "--end", "0.01"], "0.02"),
+    (["--start", "0.013", "--end", "0.015"], "범위"),
+])
+def test_unusable_time_range_fails_without_output(tmp_path, hand_log, capsys, options, mentioned):
+    code, rows = run(tmp_path, hand_log, "MotorSpeed", *options)
+    assert code != 0 and rows is None
+    assert mentioned in capsys.readouterr().err
+
+
+def test_signal_missing_only_from_the_range_is_warned_about(tmp_path, hand_log, capsys):
+    code, rows = run(tmp_path, hand_log, "MotorSpeed,Temperature", "--start", "0.015")
+    assert code == 0 and len(rows) == 1
+    assert "Temperature" in capsys.readouterr().err
+
+
+def test_stall_preset_with_range(tmp_path, stall_log):
+    code, rows = run_options(tmp_path, stall_log, "--preset", "stall", "--start", "2.5", "--end", "4")
+    assert code == 0
+    assert list(rows[0]) == [
+        "time", "TargetSpeed", "MotorSpeed", "MotorCurrent", "MotorPwm", "FaultStall",
+    ]
+    times = [float(r["time"]) for r in rows]
+    assert 2.5 <= times[0] < 2.52 and 3.98 < times[-1] <= 4
+    assert {v for _, v in column(rows, "FaultStall")} == {0, 1}
+
+
+def test_signals_are_added_to_the_preset_without_duplicates(tmp_path, stall_log):
+    _, rows = run_options(
+        tmp_path, stall_log, "--preset", "stall", "--signals", "MotorSpeed,Temperature"
+    )
+    assert list(rows[0])[-2:] == ["FaultStall", "Temperature"]
+    assert list(rows[0]).count("MotorSpeed") == 1
+
+
+def test_new_preset_needs_only_yaml(tmp_path, hand_log):
+    presets = tmp_path / "presets.yaml"
+    presets.write_text("heat:\n  - Temperature\n  - FanSpeed\n", encoding="utf-8")
+    code, rows = run_options(tmp_path, hand_log, "--preset", "heat", "--presets", str(presets))
+    assert code == 0
+    assert [(float(r["Temperature"]), float(r["FanSpeed"])) for r in rows] == [(31.5, 1000)]
+
+
+def test_unknown_preset_fails_and_lists_the_available_ones(tmp_path, hand_log, capsys):
+    code, rows = run_options(tmp_path, hand_log, "--preset", "stal")
+    err = capsys.readouterr().err
+    assert code != 0 and rows is None
+    assert "없는 프리셋입니다: stal\n" in err and "stall" in err
+
+
+@pytest.mark.parametrize("content", ["", "stall: MotorSpeed", "stall: []", "stall: [1", "- a"])
+def test_malformed_preset_file_fails_cleanly(tmp_path, hand_log, capsys, content):
+    presets = tmp_path / "presets.yaml"
+    presets.write_text(content, encoding="utf-8")
+    code, rows = run_options(tmp_path, hand_log, "--preset", "stall", "--presets", str(presets))
+    assert code != 0 and rows is None
+    assert "프리셋" in capsys.readouterr().err
+
+
+def test_no_signals_and_no_preset_fails(tmp_path, hand_log):
+    code, rows = run_options(tmp_path, hand_log)
+    assert code != 0 and rows is None

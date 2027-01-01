@@ -1,0 +1,9 @@
+# 프리셋 이름: 추출할 신호 목록
+# 신호 이름은 can/motor_thermal_ecu.dbc에 있는 것을 쓴다.
+
+stall:
+  - TargetSpeed
+  - MotorSpeed
+  - MotorCurrent
+  - MotorPwm
+  - FaultStall
