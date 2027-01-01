@@ -7,7 +7,7 @@ name = "motor-thermal-ecu-tools"
 version = "0.1.0"
 description = "CAN log tools for the Motor-Thermal ECU project"
 requires-python = ">=3.11"
-dependencies = ["cantools>=39", "python-can>=4.3"]
+dependencies = ["cantools>=39", "python-can>=4.3", "PyYAML>=6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -15,6 +15,9 @@ dev = ["pytest>=8"]
 [tool.setuptools]
 package-dir = { "" = "tools" }
 packages = ["canlog", "simlog"]
+
+[tool.setuptools.package-data]
+canlog = ["presets.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

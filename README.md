@@ -9,6 +9,7 @@ NUCLEO-G474RE와 FreeRTOS로 만드는 차량용 ECU입니다. DC 모터의 속�
 - [x] CAN 신호 정의 (DBC)
 - [x] 모터 구속 가상 로그 생성
 - [x] 원하는 신호를 CSV로 추출
+- [x] 시간 범위와 프리셋
 - [ ] 원인 분석 보고서
 - [ ] ECU 펌웨어
 
@@ -48,6 +49,15 @@ python -m venv .venv
 .venv\Scripts\python -m canlog extract stall.asc --signals "MotorSpeed,MotorCurrent,FaultStall" -o out.csv
 ```
 
+자주 보는 신호 묶음은 프리셋으로, 보고 싶은 구간은 시간(초)으로 지정합니다.
+
+```powershell
+.venv\Scripts\python -m canlog extract stall.asc --preset stall --start 2.5 --end 4 -o out.csv
+```
+
+- `--start`와 `--end`는 하나만 써도 되며 두 시각을 모두 포함합니다. 로그를 벗어난 시간은 오류입니다.
+- 프리셋은 `tools/canlog/presets.yaml`에 이름과 신호 목록을 추가하면 바로 쓸 수 있습니다.
+- `--preset`과 `--signals`를 함께 쓰면 신호가 더해집니다.
 - 메시지 하나가 CSV의 한 행입니다. 그 메시지에 없는 신호는 이전 값으로 채우지 않고 빈칸으로 둡니다.
 - DBC나 로그에 없는 신호를 요청하면 신호 이름을 알려주고 실패합니다.
 - 신호 이름은 `can/motor_thermal_ecu.dbc`에서 볼 수 있습니다.
